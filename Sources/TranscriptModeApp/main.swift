@@ -41,8 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     var hotKey: EventHotKeyRef?
-    // Mode the user asked for, used by auto-restore.
+    // Mode the user asked for, used to re-route and auto-restore.
     var wanted = Mode.isOn()
+    var hardware: Set<String> = []
+    var pendingReroute: DispatchWorkItem?
 
     var keepMode: Bool {
         get { UserDefaults.standard.bool(forKey: "keepMode") }
@@ -54,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.target = self
         item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        hardware = connectedHardware()
         Audio.observe { [weak self] in self?.audioChanged() }
         registerHotKey()
         refreshIcon()
@@ -82,8 +85,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   : L("Transcript mode off (fn F8)", "Mode transcription désactivé (fn F8)")
     }
 
+    // Real devices only: re-routing our own aggregates must not count as a change.
+    func connectedHardware() -> Set<String> {
+        Set(Audio.devices().filter { Audio.value($0, kAudioDevicePropertyTransportType, UInt32(0)) != kAudioDeviceTransportTypeAggregate }.map(Audio.uid))
+    }
+
     func audioChanged() {
         refreshIcon()
+        let now = connectedHardware()
+        if now != hardware {
+            hardware = now
+            // Headphones came or went: follow them (or the Mac's speakers) while the mode is wanted.
+            // Waits for macOS to finish its own Bluetooth switching first.
+            pendingReroute?.cancel()
+            let reroute = DispatchWorkItem { [weak self] in
+                guard let self, self.wanted else { return }
+                _ = Mode.enable()
+                self.refreshIcon()
+            }
+            pendingReroute = reroute
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: reroute)
+            return
+        }
         guard keepMode, wanted, !Mode.isOn() else { return }
         // Let macOS finish switching (Bluetooth reconnection) before restoring.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -128,18 +151,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let on = Mode.isOn(config)
         menu.removeAllItems()
 
-        if config.headphones == nil {
-            menu.addItem(NSMenuItem(title: L("Not set up yet", "Pas encore configuré"), action: nil, keyEquivalent: ""))
-            menu.addItem(setupMenu())
-        } else {
-            menu.addItem(NSMenuItem(title: on ? L("🔴 Transcript mode on", "🔴 Mode transcription activé")
-                                              : L("⚪️ Transcript mode off", "⚪️ Mode transcription désactivé"), action: nil, keyEquivalent: ""))
-            let toggleItem = NSMenuItem(title: on ? L("Turn Off", "Désactiver") : L("Turn On", "Activer"),
-                                        action: #selector(toggleMode), keyEquivalent: String(Character(UnicodeScalar(NSF8FunctionKey)!)))
-            toggleItem.keyEquivalentModifierMask = [.function]
-            toggleItem.target = self
-            menu.addItem(toggleItem)
-        }
+        menu.addItem(NSMenuItem(title: on ? L("🔴 Transcript mode on", "🔴 Mode transcription activé")
+                                          : L("⚪️ Transcript mode off", "⚪️ Mode transcription désactivé"), action: nil, keyEquivalent: ""))
+        let listening = Route.listening(config).map(Audio.name) ?? "?"
+        let microphone = Route.microphone(config).map(Audio.name) ?? "?"
+        menu.addItem(NSMenuItem(title: L("Listening: \(listening) · Mic: \(microphone)", "Écoute : \(listening) · Micro : \(microphone)"), action: nil, keyEquivalent: ""))
+        let toggleItem = NSMenuItem(title: on ? L("Turn Off", "Désactiver") : L("Turn On", "Activer"),
+                                    action: #selector(toggleMode), keyEquivalent: String(Character(UnicodeScalar(NSF8FunctionKey)!)))
+        toggleItem.keyEquivalentModifierMask = [.function]
+        toggleItem.target = self
+        menu.addItem(toggleItem)
         menu.addItem(.separator())
 
         menu.addItem(deviceMenu(L("Output", "Sortie"), .output, #selector(selectOutput(_:))))
@@ -161,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         keep.toolTip = L("Turns transcript mode back on if macOS changes the output (headphones reconnecting…)",
                          "Réactive le mode transcription si macOS change la sortie (reconnexion du casque…)")
         menu.addItem(keep)
-        if config.headphones != nil { menu.addItem(setupMenu()) }
+        menu.addItem(setupMenu())
         menu.addItem(.separator())
 
         menu.addItem(action(L("Sound Settings…", "Réglages Son…"), #selector(openSoundSettings)))
@@ -191,13 +212,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func setupMenu() -> NSMenuItem {
-        let parent = NSMenuItem(title: L("Set Up for Headphones", "Configurer pour le casque"), action: nil, keyEquivalent: "")
+        let parent = NSMenuItem(title: L("Preferred Headphones", "Casque préféré"), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         let config = Config.load()
-        for device in Audio.devices(.output) {
-            let deviceName = Audio.name(device)
-            guard ![config.captureOutput, config.loopback].contains(deviceName) else { continue }
-            let deviceItem = action(deviceName, #selector(setUp(_:)))
+        let none = action(L("None (Mac speakers)", "Aucun (haut-parleurs du Mac)"), #selector(setUp(_:)))
+        none.state = config.headphones == nil ? .on : .off
+        submenu.addItem(none)
+        submenu.addItem(.separator())
+        var names = Audio.devices(.output).map(Audio.name).filter { ![config.captureOutput, config.captureInput, config.loopback].contains($0) }
+        if let saved = config.headphones, !names.contains(saved) { names.append(saved) }
+        for deviceName in names where Audio.builtIn(.output).map(Audio.name) != deviceName {
+            let connected = Audio.find(deviceName, .output) != nil
+            let deviceItem = action(connected ? deviceName : L("\(deviceName) (not connected)", "\(deviceName) (non connecté)"), #selector(setUp(_:)))
             deviceItem.representedObject = deviceName
             deviceItem.state = deviceName == config.headphones ? .on : .off
             submenu.addItem(deviceItem)
@@ -225,11 +251,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func setUp(_ sender: NSMenuItem) {
-        guard let headphones = sender.representedObject as? String else { return }
+        let headphones = sender.representedObject as? String
+        let wasOn = Mode.isOn()
         do {
-            let config = try Setup.run(headphones: headphones)
-            showAlert(L("Ready. Transcript mode now uses \(headphones).\n\nCreated « \(config.captureOutput) » and « \(config.captureInput) ».",
-                        "C'est prêt. Le mode transcription utilise maintenant \(headphones).\n\n« \(config.captureOutput) » et « \(config.captureInput) » ont été créés."))
+            try Setup.run(headphones: headphones)
+            if wasOn { _ = Mode.enable() }
         } catch {
             showAlert("\(error)")
         }

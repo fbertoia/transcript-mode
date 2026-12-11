@@ -1,9 +1,12 @@
 // Switching between transcript mode and normal listening.
 //
-// Transcript mode: output = captureOutput (headphones + loopback),
+// Transcript mode: output = captureOutput (listening device + loopback),
 //                  input  = captureInput (microphone + loopback).
-// Normal mode:     output = headphones, input = microphone,
-//                  falling back to the Mac's own speakers and microphone.
+// Normal mode:     output = listening device, input = microphone.
+//
+// The listening device is your headphones when connected, otherwise the Mac's speakers;
+// the microphone is the configured one, the headphones' own, or the Mac's.
+import CoreAudio
 import Foundation
 
 public enum ModeResult {
@@ -11,36 +14,41 @@ public enum ModeResult {
     case failure(String)
 }
 
+public enum Route {
+    public static func listening(_ config: Config) -> AudioObjectID? {
+        config.headphones.flatMap { Audio.find($0, .output) } ?? Audio.builtIn(.output)
+    }
+
+    public static func microphone(_ config: Config) -> AudioObjectID? {
+        config.microphone.flatMap { Audio.find($0, .input) }
+            ?? config.headphones.flatMap { Audio.find($0, .input) }
+            ?? Audio.builtIn(.input)
+    }
+}
+
 public enum Mode {
     public static func isOn(_ config: Config = .load()) -> Bool {
         Audio.name(Audio.defaultDevice(.output)) == config.captureOutput
     }
 
+    /// Turns transcript mode on, or re-routes it after headphones come or go.
     public static func enable(_ config: Config = .load()) -> ModeResult {
-        guard let headphones = config.headphones else {
-            return .failure(L("Not set up yet: run `transcript-mode setup \"<headphones>\"`.",
-                              "Pas encore configuré : lancez `transcript-mode setup \"<casque>\"`."))
+        let devices: (output: AudioObjectID, input: AudioObjectID)
+        do {
+            devices = try Setup.ensureDevices(config)
+        } catch {
+            return .failure("\(error)")
         }
-        guard Audio.find(headphones, .output) != nil else {
-            return .failure(L("\(headphones) not connected: connect them first.",
-                              "\(headphones) non connectés : connectez-les d'abord."))
-        }
-        guard let output = Audio.find(config.captureOutput, .output) else {
-            return .failure(L("Device not found: \(config.captureOutput)", "Périphérique introuvable : \(config.captureOutput)"))
-        }
-        guard let input = Audio.find(config.captureInput, .input) else {
-            return .failure(L("Device not found: \(config.captureInput)", "Périphérique introuvable : \(config.captureInput)"))
-        }
-        Audio.setDefault(output, .output)
-        Audio.setDefault(input, .input)
-        return .success(L("On: your voice and the Mac's sound are captured",
-                          "Activé : votre voix et le son du Mac sont captés"))
+        Audio.setDefault(devices.output, .output)
+        Audio.setDefault(devices.input, .input)
+        let listening = Route.listening(config).map(Audio.name) ?? "?"
+        return .success(L("On (listening on \(listening)): your voice and the Mac's sound are captured",
+                          "Activé (écoute : \(listening)) : votre voix et le son du Mac sont captés"))
     }
 
     public static func disable(_ config: Config = .load()) -> ModeResult {
-        let microphone = config.microphone ?? config.headphones
-        let output = config.headphones.flatMap { Audio.find($0, .output) } ?? Audio.builtIn(.output)
-        let input = microphone.flatMap { Audio.find($0, .input) } ?? Audio.builtIn(.input)
+        let output = Route.listening(config)
+        let input = Route.microphone(config)
         if let output { Audio.setDefault(output, .output) }
         if let input { Audio.setDefault(input, .input) }
         return .success(L("Off: output \(output.map(Audio.name) ?? "?"), input \(input.map(Audio.name) ?? "?")",

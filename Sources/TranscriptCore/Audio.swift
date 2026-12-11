@@ -85,6 +85,28 @@ public enum Audio {
         return AudioObjectSetPropertyData(system, &a, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &id) == noErr
     }
 
+    public static func strings(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> [String] {
+        var a = address(selector)
+        var value: Unmanaged<CFArray>? = nil
+        var size = UInt32(MemoryLayout<Unmanaged<CFArray>?>.size)
+        guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr, let v = value else { return [] }
+        return (v.takeRetainedValue() as? [String]) ?? []
+    }
+
+    @discardableResult
+    public static func set(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ object: CFTypeRef) -> Bool {
+        var a = address(selector)
+        var v = Unmanaged.passUnretained(object)
+        return AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<Unmanaged<CFTypeRef>>.size), &v) == noErr
+    }
+
+    @discardableResult
+    public static func set(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ number: UInt32) -> Bool {
+        var a = address(selector)
+        var v = number
+        return AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &v) == noErr
+    }
+
     /// Calls `handler` on the main queue whenever devices or defaults change.
     public static func observe(_ handler: @escaping () -> Void) {
         for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices] {

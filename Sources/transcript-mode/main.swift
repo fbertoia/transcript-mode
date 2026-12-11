@@ -9,7 +9,9 @@ Usage: transcript-mode [command]
   on | off                    Switch transcript mode on / off
   status                      Show current devices and mode
   devices                     List audio devices
-  setup <headphones> [mic]    Create the capture devices for these headphones
+  setup [headphones] [mic]    Create the capture devices; without headphones the Mac's
+                              speakers are used, and they are used anyway when the
+                              headphones are disconnected
   teardown                    Remove the capture devices
   config [key value]          Show or change settings (\(Config.keys.joined(separator: ", ")))
 """
@@ -39,7 +41,11 @@ case "devices":
         for device in Audio.devices(direction) { print("  \(Audio.name(device))") }
     }
 case "setup":
-    guard let headphones = arguments.first else { fputs(usage + "\n", stderr); exit(2) }
+    let headphones = arguments.first.flatMap { $0.isEmpty ? nil : $0 }
+    if let headphones, Audio.find(headphones, .output) == nil {
+        print(L("Note: \(headphones) is not connected right now; the Mac's speakers are used until it is.",
+                "Remarque : \(headphones) n'est pas connecté pour l'instant ; les haut-parleurs du Mac sont utilisés en attendant."))
+    }
     do {
         let config = try Setup.run(headphones: headphones, microphone: arguments.dropFirst().first)
         print(L("Created \"\(config.captureOutput)\" and \"\(config.captureInput)\".", "« \(config.captureOutput) » et « \(config.captureInput) » créés."))
