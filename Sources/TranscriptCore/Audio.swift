@@ -69,10 +69,6 @@ public enum Audio {
         devices(direction).first { name($0) == deviceName }
     }
 
-    public static func find(uid deviceUID: String) -> AudioObjectID? {
-        devices().first { uid($0) == deviceUID }
-    }
-
     /// The Mac's own speakers or microphone, whatever the system language.
     public static func builtIn(_ direction: Direction) -> AudioObjectID? {
         devices(direction).first { value($0, kAudioDevicePropertyTransportType, UInt32(0)) == kAudioDeviceTransportTypeBuiltIn }

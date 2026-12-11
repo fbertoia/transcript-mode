@@ -20,9 +20,10 @@ public enum Setup {
             throw SetupError(description: L("\(config.loopback) not found. Install it first: brew install blackhole-2ch",
                                             "\(config.loopback) introuvable. Installez-le d'abord : brew install blackhole-2ch"))
         }
-        let micName = microphone ?? headphones
-        guard let mic = Audio.find(micName, .input) ?? Audio.builtIn(.input) else {
-            throw SetupError(description: L("Microphone not found: \(micName)", "Micro introuvable : \(micName)"))
+        // An explicitly requested microphone must exist; otherwise use the headphones' own, or the Mac's.
+        let mic = microphone.map { Audio.find($0, .input) } ?? (Audio.find(headphones, .input) ?? Audio.builtIn(.input))
+        guard let mic else {
+            throw SetupError(description: L("Microphone not found: \(microphone ?? headphones)", "Micro introuvable : \(microphone ?? headphones)"))
         }
 
         teardown()

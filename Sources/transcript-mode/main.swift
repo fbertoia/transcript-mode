@@ -29,7 +29,10 @@ case "toggle": finish(Mode.toggle())
 case "on": finish(Mode.enable())
 case "off": finish(Mode.disable())
 case "status":
-    print("\(L("Output", "Sortie")): \(Audio.name(Audio.defaultDevice(.output))) | \(L("Input", "Entrée")): \(Audio.name(Audio.defaultDevice(.input))) | \(L("Transcript mode", "Mode transcription")): \(Mode.isOn() ? L("on", "activé") : L("off", "désactivé"))")
+    let output = Audio.name(Audio.defaultDevice(.output)), input = Audio.name(Audio.defaultDevice(.input))
+    print(Mode.isOn()
+        ? L("Output: \(output) | Input: \(input) | Transcript mode: on", "Sortie : \(output) | Entrée : \(input) | Mode transcription : activé")
+        : L("Output: \(output) | Input: \(input) | Transcript mode: off", "Sortie : \(output) | Entrée : \(input) | Mode transcription : désactivé"))
 case "devices":
     for direction in [Direction.output, .input] {
         print(direction == .output ? L("Outputs:", "Sorties :") : L("Inputs:", "Entrées :"))

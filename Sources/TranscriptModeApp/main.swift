@@ -104,9 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RegisterEventHotKey(UInt32(kVK_F8), 0, EventHotKeyID(signature: OSType(0x544D4F44), id: 1), GetApplicationEventTarget(), 0, &hotKey)
     }
 
-    // Silent toggle: the icon shows the mode.
+    // Silent toggle: the icon shows the mode, a beep signals a failure.
     func hotKeyPressed() {
-        _ = Mode.toggle()
+        if case .failure = Mode.toggle() { NSSound.beep() }
         wanted = Mode.isOn()
         refreshIcon()
     }
@@ -178,7 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func deviceMenu(_ title: String, _ direction: Direction, _ selector: Selector) -> NSMenuItem {
         let current = Audio.name(Audio.defaultDevice(direction))
-        let parent = NSMenuItem(title: "\(title) : \(current)", action: nil, keyEquivalent: "")
+        let parent = NSMenuItem(title: L("\(title): \(current)", "\(title) : \(current)"), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         for device in Audio.devices(direction) {
             let deviceItem = action(Audio.name(device), selector)

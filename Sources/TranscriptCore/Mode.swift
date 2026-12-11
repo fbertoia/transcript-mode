@@ -9,12 +9,6 @@ import Foundation
 public enum ModeResult {
     case success(String)
     case failure(String)
-
-    public var message: String {
-        switch self {
-        case .success(let m), .failure(let m): return m
-        }
-    }
 }
 
 public enum Mode {
