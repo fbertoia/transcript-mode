@@ -18,6 +18,14 @@ Let transcription apps hear **both your voice and your Mac's sound** (calls, vid
 
 macOS has no built-in way to record what your Mac plays. Transcript Mode uses the free [BlackHole](https://github.com/ExistentialAudio/BlackHole) loopback driver and builds the two virtual devices above for you. Turning the mode on makes them the system output and input; turning it off goes back to your headphones (or the Mac's own speakers and microphone if they are disconnected).
 
+## Screenshots
+
+| Off | On |
+|---|---|
+| <img src="docs/menubar-off.png" alt="Menu bar icon, transcript mode off" width="336"> | <img src="docs/menubar-on.png" alt="Menu bar icon, transcript mode on" width="336"> |
+
+<img src="docs/menu.png" alt="Transcript Mode menu" width="488">
+
 ## Features
 
 - **Menu bar app** — red icon when on. Left click toggles, right click opens the menu. Opening the app from Spotlight or Launchpad shows the menu too.
@@ -102,6 +110,11 @@ transcript-mode setup "AirPods Pro"     # le nom exact est donné par : transcri
 ```
 
 **Utilisation**
+
+| Désactivé | Activé |
+|---|---|
+| <img src="docs/menubar-off.png" alt="Icône désactivée" width="336"> | <img src="docs/menubar-on.png" alt="Icône activée" width="336"> |
+
 - Icône dans la barre des menus : clic gauche pour basculer, clic droit pour le menu. Rouge = mode transcription activé.
 - **fn + F8** depuis n'importe où (F8 seule reste lecture/pause).
 - Le menu liste les applications audio et signale (⚠️) celles dont le son n'est pas capté.
