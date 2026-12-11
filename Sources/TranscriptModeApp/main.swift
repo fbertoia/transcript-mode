@@ -201,7 +201,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let current = Audio.name(Audio.defaultDevice(direction))
         let parent = NSMenuItem(title: L("\(title): \(current)", "\(title) : \(current)"), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
-        for device in Audio.devices(direction) {
+        let config = Config.load()
+        // The capture input also has outputs (the loopback's): hide it among outputs, and vice versa.
+        let hidden = direction == .output ? config.captureInput : config.captureOutput
+        for device in Audio.devices(direction) where Audio.name(device) != hidden {
             let deviceItem = action(Audio.name(device), selector)
             deviceItem.representedObject = device
             deviceItem.state = Audio.name(device) == current ? .on : .off
